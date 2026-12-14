@@ -1,0 +1,6 @@
+{
+  "name": "Real Pool 3D — Championship Billiards",
+  "description": "Ultra-realistic 3D pool, 9-ball, and snooker game with real-time physics, spin control, AI opponents, customization, and online WebSocket multiplayer.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

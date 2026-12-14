@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="bgFelt" cx="50%" cy="40%" r="65%">
+      <stop offset="0%" stop-color="#145335" />
+      <stop offset="65%" stop-color="#0b2e1e" />
+      <stop offset="100%" stop-color="#0a0c0e" />
+    </radialGradient>
+    <linearGradient id="goldRim" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fef08a" />
+      <stop offset="50%" stop-color="#d4af37" />
+      <stop offset="100%" stop-color="#926c15" />
+    </linearGradient>
+    <radialGradient id="ball8" cx="36%" cy="30%" r="68%">
+      <stop offset="0%" stop-color="#4b5563" />
+      <stop offset="40%" stop-color="#111827" />
+      <stop offset="100%" stop-color="#030712" />
+    </radialGradient>
+    <radialGradient id="cueGlint" cx="30%" cy="28%" r="50%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.45" />
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+
+  <!-- Rounded emblem backdrop -->
+  <rect width="512" height="512" rx="108" fill="url(#bgFelt)" />
+  <rect x="14" y="14" width="484" height="484" rx="96" fill="none" stroke="url(#goldRim)" stroke-width="10" opacity="0.85" />
+
+  <!-- Crossed Championship Cues -->
+  <g stroke-linecap="round">
+    <line x1="94" y1="418" x2="418" y2="94" stroke="#d9a468" stroke-width="20" />
+    <line x1="94" y1="418" x2="178" y2="334" stroke="#3a2214" stroke-width="24" />
+    <line x1="406" y1="106" x2="418" y2="94" stroke="#2563eb" stroke-width="20" />
+
+    <line x1="418" y1="418" x2="94" y2="94" stroke="#d9a468" stroke-width="20" />
+    <line x1="418" y1="418" x2="334" y2="334" stroke="#3a2214" stroke-width="24" />
+    <line x1="106" y1="106" x2="94" y2="94" stroke="#2563eb" stroke-width="20" />
+  </g>
+
+  <!-- Glossy 8-Ball Centerpiece -->
+  <circle cx="256" cy="256" r="144" fill="url(#ball8)" stroke="url(#goldRim)" stroke-width="10" />
+  <ellipse cx="210" cy="186" rx="56" ry="34" transform="rotate(-24 210 186)" fill="url(#cueGlint)" />
+  <circle cx="256" cy="256" r="64" fill="#f8fafc" />
+  <text
+    x="256"
+    y="283"
+    text-anchor="middle"
+    fill="#0f172a"
+    font-size="88"
+    font-weight="900"
+    font-family="system-ui, -apple-system, BlinkMacSystemFont, sans-serif"
+  >8</text>
+</svg>
