@@ -2,8 +2,10 @@ import React, { useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Award,
+  Check,
   Cpu,
   Globe,
+  Pencil,
   Play,
   Settings,
   ShoppingBag,
@@ -13,7 +15,9 @@ import {
   User,
   Users,
   WifiOff,
+  X,
 } from 'lucide-react';
+import { getClaimableDailyCount } from '../game/missions';
 import { AIDifficulty, GameMode, OpponentType, PlayerProfile } from '../game/types';
 import { useOnlineStatus } from '../hooks/usePWAInstall';
 import { PWAInstallButton } from './PWAInstallButton';
@@ -21,6 +25,7 @@ import { AvatarBadge, TitleEmblem } from './TitleEmblem';
 
 interface MainMenuProps {
   profile: PlayerProfile;
+  onUpdateName: (name: string) => void;
   onStartMatch: (params: {
     mode: GameMode;
     opponentType: OpponentType;
@@ -42,6 +47,7 @@ const TOURNAMENT_ROUNDS = [
 
 export const MainMenu: React.FC<MainMenuProps> = ({
   profile,
+  onUpdateName,
   onStartMatch,
   onOpenOnline,
   onOpenShop,
@@ -52,32 +58,95 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   const [selectedMode, setSelectedMode] = useState<GameMode>('8ball');
   const [selectedOpponent, setSelectedOpponent] = useState<OpponentType>('ai');
   const [selectedDifficulty, setSelectedDifficulty] = useState<AIDifficulty>('medium');
+  const [editingNick, setEditingNick] = useState(false);
+  const [nickDraft, setNickDraft] = useState(profile.name);
   const isOnline = useOnlineStatus();
+  const claimableDaily = getClaimableDailyCount(profile);
+
+  const commitNickname = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = nickDraft.trim().slice(0, 24);
+    if (trimmed) {
+      onUpdateName(trimmed);
+    } else {
+      setNickDraft(profile.name);
+    }
+    setEditingNick(false);
+  };
 
   return (
     <div className="fixed inset-0 z-20 pointer-events-none flex flex-col justify-between p-3 sm:p-8 [@media(max-height:520px)]:p-2.5 overflow-y-auto">
-      {/* Top Bar: Compact Profile, Install/Shortcut & Utility Controls */}
+      {/* Top Bar: Compact Profile + Direct Nickname Creator, Install/Shortcut & Utility Controls */}
       <motion.div
         initial={{ opacity: 0, y: -16 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ type: 'spring', stiffness: 320, damping: 26 }}
         className="flex items-center justify-between gap-3"
       >
-        <motion.button
-          type="button"
-          whileHover={{ scale: 1.02 }}
-          whileTap={{ scale: 0.97 }}
-          onClick={onOpenProfile}
-          className="pointer-events-auto flex items-center gap-3 px-3.5 py-2 rounded-xl bg-[#111419]/92 border border-[#d4af37]/30 hover:border-[#d4af37] text-left transition-colors"
-        >
-          <AvatarBadge avatarId={profile.equipped.avatar} size={36} />
-          <div>
-            <div className="text-sm font-bold text-stone-100 leading-tight">{profile.name}</div>
-            <div className="text-xs text-amber-300/90 font-semibold tabular-nums">
-              ELO {profile.elo} · {profile.coins} Coins
-            </div>
-          </div>
-        </motion.button>
+        <div className="pointer-events-auto flex items-center gap-2.5 px-3 py-2 rounded-xl bg-[#111419]/92 border border-[#d4af37]/30 hover:border-[#d4af37] transition-colors">
+          <button
+            type="button"
+            onClick={onOpenProfile}
+            aria-label="Open Player Card"
+            className="flex items-center gap-2.5 text-left"
+          >
+            <AvatarBadge avatarId={profile.equipped.avatar} size={36} />
+            {!editingNick && (
+              <div>
+                <div className="text-sm font-bold text-stone-100 leading-tight">{profile.name}</div>
+                <div className="text-xs text-amber-300/90 font-semibold tabular-nums">
+                  ELO {profile.elo} · {profile.coins} Coins
+                </div>
+              </div>
+            )}
+          </button>
+
+          {editingNick ? (
+            <form onSubmit={commitNickname} className="flex items-center gap-1.5">
+              <input
+                type="text"
+                value={nickDraft}
+                onChange={(e) => setNickDraft(e.target.value)}
+                aria-label="Player Nickname"
+                placeholder="Your Nick..."
+                maxLength={24}
+                autoFocus
+                className="w-32 sm:w-40 px-2.5 py-1 rounded-lg bg-[#0b0e13] border border-[#d4af37]/60 text-xs font-bold text-stone-100 focus:outline-none focus:border-emerald-400"
+              />
+              <button
+                type="submit"
+                aria-label="Save Nickname"
+                className="p-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white"
+              >
+                <Check className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                aria-label="Cancel Nickname Edit"
+                onClick={() => {
+                  setNickDraft(profile.name);
+                  setEditingNick(false);
+                }}
+                className="p-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-300"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </form>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setNickDraft(profile.name);
+                setEditingNick(true);
+              }}
+              aria-label="Edit Nickname"
+              className="flex items-center gap-1 px-2 py-1 rounded-lg bg-stone-800/90 hover:bg-stone-700 border border-stone-600/70 text-[11px] font-bold text-amber-300 transition-colors"
+            >
+              <Pencil className="w-3 h-3" />
+              <span>{profile.name === 'Player One' ? 'Nick' : 'Edit'}</span>
+            </button>
+          )}
+        </div>
 
         <div className="pointer-events-auto flex items-center gap-2">
           {!isOnline && (
@@ -108,6 +177,14 @@ export const MainMenu: React.FC<MainMenuProps> = ({
           >
             <User className="w-4 h-4 text-emerald-400" />
             <span className="hidden sm:inline">Profile</span>
+            {claimableDaily > 0 && (
+              <span
+                aria-label={`${claimableDaily} daily rewards ready`}
+                className="px-1.5 py-0.5 rounded bg-amber-400 text-stone-950 text-[10px] font-black tabular-nums leading-none"
+              >
+                {claimableDaily}
+              </span>
+            )}
           </motion.button>
           <motion.button
             type="button"
@@ -422,15 +499,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
         </AnimatePresence>
       </div>
 
-      {/* Bottom Control Hint */}
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ delay: 0.25 }}
-        className="text-center text-[11px] font-medium text-stone-300/80 tracking-wide [@media(max-height:520px)]:hidden"
-      >
-        Drag Felt to Aim · Pull Power Meter to Shoot · Wheel Zoom · Enter / Space to Start
-      </motion.div>
+      <div aria-hidden="true" />
     </div>
   );
 };

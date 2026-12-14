@@ -169,6 +169,29 @@ export interface MatchHistoryEntry {
   timestamp: number;
 }
 
+export type DailyMissionKind = 'play_matches' | 'pot_balls' | 'win_matches' | 'play_mode';
+
+export interface DailyMission {
+  id: string;
+  title: string;
+  description: string;
+  kind: DailyMissionKind;
+  targetMode?: GameMode;
+  progress: number;
+  target: number;
+  rewardCoins: number;
+  bonusElo?: number;
+  claimed: boolean;
+}
+
+export interface DailyMissionsState {
+  dateKey: string; // YYYY-MM-DD (local date)
+  checkInStreak: number; // consecutive days checked in (1..7+)
+  checkInClaimed: boolean;
+  missions: DailyMission[];
+  grandBonusClaimed: boolean;
+}
+
 export interface PlayerProfile {
   id: string;
   name: string;
@@ -190,6 +213,7 @@ export interface PlayerProfile {
   };
   tournamentStage: number; // 0 = Quarterfinal, 1 = Semifinal, 2 = Final, 3 = Champion
   history: MatchHistoryEntry[];
+  daily?: DailyMissionsState;
 }
 
 export interface LeaderboardEntry {

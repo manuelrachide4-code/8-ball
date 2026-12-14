@@ -28,6 +28,12 @@ import {
   getSnookerSpotPosition,
   resolveTurn,
 } from './game/rules';
+import {
+  applyMatchProgressToDaily,
+  claimDailyCheckIn,
+  claimDailyGrandBonus,
+  claimDailyMission,
+} from './game/missions';
 import { chooseAICueBallPlacement, computeAIShot } from './game/ai';
 import { PoolSceneController } from './three/PoolScene';
 import { audioEngine } from './three/audio';
@@ -144,6 +150,7 @@ export default function App() {
         ? Math.max(p.tournamentStage, (finalState.tournamentRound ?? 0) + 1)
         : p.tournamentStage;
 
+    const matchPots = finalState.players[myIdx].pottedBalls.length;
     const updated: PlayerProfile = {
       ...p,
       elo: Math.max(800, p.elo + eloDelta),
@@ -152,9 +159,14 @@ export default function App() {
       losses: p.losses + (didWin ? 0 : 1),
       winStreak: nextStreak,
       bestStreak: Math.max(p.bestStreak, nextStreak),
-      totalPots: p.totalPots + finalState.players[myIdx].pottedBalls.length,
+      totalPots: p.totalPots + matchPots,
       tournamentStage: Math.min(3, nextTournamentStage),
       history: [entry, ...p.history].slice(0, 30),
+      daily: applyMatchProgressToDaily(p.daily, {
+        mode: finalState.mode,
+        won: didWin,
+        pots: matchPots,
+      }),
     };
     setProfile(updated);
     reportMatchToServer({ profile: updated, entry });
@@ -574,6 +586,7 @@ export default function App() {
       {screen !== 'playing' && (
         <MainMenu
           profile={profile}
+          onUpdateName={(name) => setProfile((p) => ({ ...p, name }))}
           onStartMatch={(opts) => {
             audioEngine.unlock();
             audioEngine.playUIClick();
@@ -619,6 +632,30 @@ export default function App() {
         <ProfileModal
           profile={profile}
           onUpdateName={(name) => setProfile((p) => ({ ...p, name }))}
+          onClaimCheckIn={() => {
+            const res = claimDailyCheckIn(profileRef.current);
+            if (!res) return null;
+            audioEngine.unlock();
+            audioEngine.playReward();
+            setProfile(res.profile);
+            return { coinsAwarded: res.coinsAwarded, newStreak: res.newStreak };
+          }}
+          onClaimMission={(missionId) => {
+            const res = claimDailyMission(profileRef.current, missionId);
+            if (!res) return null;
+            audioEngine.unlock();
+            audioEngine.playReward();
+            setProfile(res.profile);
+            return { coinsAwarded: res.coinsAwarded, bonusElo: res.bonusElo };
+          }}
+          onClaimGrandBonus={() => {
+            const res = claimDailyGrandBonus(profileRef.current);
+            if (!res) return null;
+            audioEngine.unlock();
+            audioEngine.playReward();
+            setProfile(res.profile);
+            return { coinsAwarded: res.coinsAwarded, bonusElo: res.bonusElo };
+          }}
           onClose={() => setScreen('menu')}
         />
       )}

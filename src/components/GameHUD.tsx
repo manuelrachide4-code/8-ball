@@ -607,10 +607,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         </motion.div>
       </div>
 
-      {/* BOTTOM CONTROL HINT */}
-      <div className="mx-auto w-fit px-3 py-0.5 rounded-md bg-[#10141a]/82 text-center text-[10px] sm:text-[11px] font-medium text-stone-200/90 [@media(max-height:520px)]:hidden">
-        Drag to Aim & Tilt · Rotate Icons / Right-Drag 360° · Pull Left Meter to Shoot · Space Shoot
-      </div>
+      <div aria-hidden="true" />
 
       {/* ONLINE IN-MATCH CHAT DRAWER */}
       <AnimatePresence>

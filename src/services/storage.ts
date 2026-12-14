@@ -1,4 +1,5 @@
 import { DEFAULT_PREFERENCES, DEFAULT_PROFILE } from '../game/catalog';
+import { ensureDailyStateUpToDate } from '../game/missions';
 import {
   LeaderboardEntry,
   MatchHistoryEntry,
@@ -12,7 +13,12 @@ const PREFS_KEY = 'real_pool_3d_prefs_v1';
 export function loadProfile(): PlayerProfile {
   try {
     const raw = localStorage.getItem(PROFILE_KEY);
-    if (!raw) return structuredClone(DEFAULT_PROFILE);
+    if (!raw) {
+      return {
+        ...structuredClone(DEFAULT_PROFILE),
+        daily: ensureDailyStateUpToDate(undefined),
+      };
+    }
     const parsed = JSON.parse(raw) as Partial<PlayerProfile>;
     return {
       ...DEFAULT_PROFILE,
@@ -25,9 +31,13 @@ export function loadProfile(): PlayerProfile {
         ? Array.from(new Set([...DEFAULT_PROFILE.unlockedIds, ...parsed.unlockedIds]))
         : [...DEFAULT_PROFILE.unlockedIds],
       history: Array.isArray(parsed.history) ? parsed.history : [...DEFAULT_PROFILE.history],
+      daily: ensureDailyStateUpToDate(parsed.daily),
     };
   } catch {
-    return structuredClone(DEFAULT_PROFILE);
+    return {
+      ...structuredClone(DEFAULT_PROFILE),
+      daily: ensureDailyStateUpToDate(undefined),
+    };
   }
 }
 

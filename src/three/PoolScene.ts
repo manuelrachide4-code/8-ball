@@ -119,6 +119,11 @@ export class PoolSceneController {
   private camZoomOffset = 0;
   private camYawOffset = 0;
   private camPitchOffset = 0;
+  private gyroYawOffset = 0;
+  private gyroPitchOffset = 0;
+  private gyroBaseAlpha: number | null = null;
+  private gyroBaseBeta: number | null = null;
+  private gyroPermissionRequested = false;
 
   // Scene groups & meshes
   private tableGroup = new THREE.Group();
@@ -330,6 +335,11 @@ export class PoolSceneController {
     this.tableLampB = new THREE.PointLight('#ffe5bd', 1.4, 5.5, 1.6);
     this.tableLampB.position.set(0, 1.35, 0.65);
     this.scene.add(this.tableLampB);
+
+    // Soft warm lounge fill from front-ceiling so spectator faces & bar props read cleanly
+    const loungeFill = new THREE.PointLight('#fff0dc', 1.15, 9.0, 1.3);
+    loungeFill.position.set(0, 1.65, 1.6);
+    this.scene.add(loungeFill);
   }
 
   private buildLoungeEnvironment() {
@@ -385,6 +395,17 @@ export class PoolSceneController {
     backWainscot.position.set(0, -0.2, -4.68);
     this.loungeGroup.add(backWainscot);
 
+    // Architectural Wood Wall Pilasters & Crown Molding
+    const pilasterGeo = new THREE.BoxGeometry(0.18, 4.4, 0.14);
+    for (const px of [-4.4, -2.2, 2.2, 4.4]) {
+      const pil = new THREE.Mesh(pilasterGeo, wainscotMat);
+      pil.position.set(px, 1.4, -4.66);
+      this.loungeGroup.add(pil);
+    }
+    const crownMolding = new THREE.Mesh(new THREE.BoxGeometry(14, 0.14, 0.18), wainscotMat);
+    crownMolding.position.set(0, 3.6, -4.66);
+    this.loungeGroup.add(crownMolding);
+
     const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.2, 4.5, 12), wallMat);
     leftWall.position.set(-5.2, 1.45, 0);
     this.loungeGroup.add(leftWall);
@@ -393,58 +414,114 @@ export class PoolSceneController {
     rightWall.position.set(5.2, 1.45, 0);
     this.loungeGroup.add(rightWall);
 
-    // Lounge Bar Credenza + Tiered Backlit Shelves + Bottles
+    // Warm Brass Wall Sconces & Framed Billiard Lounge Art on Back/Side Walls
+    const sconceBrassMat = new THREE.MeshStandardMaterial({
+      color: '#d4af37',
+      roughness: 0.25,
+      metalness: 0.85,
+    });
+    const sconceGlowMat = new THREE.MeshBasicMaterial({ color: '#ffd99e' });
+    const sconceShadeGeo = new THREE.CylinderGeometry(0.06, 0.1, 0.18, 14, 1, true);
+    const sconceBracketGeo = new THREE.BoxGeometry(0.05, 0.18, 0.06);
+
+    for (const sx of [-3.3, 3.3]) {
+      const bracket = new THREE.Mesh(sconceBracketGeo, sconceBrassMat);
+      bracket.position.set(sx, 1.35, -4.65);
+      this.loungeGroup.add(bracket);
+
+      const shade = new THREE.Mesh(sconceShadeGeo, sconceGlowMat);
+      shade.position.set(sx, 1.48, -4.55);
+      this.loungeGroup.add(shade);
+
+      // Framed classic cue-club artwork
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.64, 0.04), wainscotMat);
+      frame.position.set(sx, 1.45, -4.67);
+      this.loungeGroup.add(frame);
+
+      const canvasArt = new THREE.Mesh(
+        new THREE.BoxGeometry(0.76, 0.52, 0.045),
+        new THREE.MeshStandardMaterial({ color: '#1b362a', roughness: 0.68 }),
+      );
+      canvasArt.position.set(sx, 1.45, -4.668);
+      this.loungeGroup.add(canvasArt);
+    }
+
+    // Lounge Bar Credenza + Tiered Backlit Shelves + Sculpted Bottles
     const barWoodMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: floorWood.map,
-      roughness: 0.35,
-      metalness: 0.1,
+      roughness: 0.32,
+      metalness: 0.08,
     });
     const credenza = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.86, 0.55), barWoodMat);
     credenza.position.set(0, -0.35, -4.38);
     this.loungeGroup.add(credenza);
 
     const barTop = new THREE.Mesh(
-      new THREE.BoxGeometry(3.92, 0.04, 0.62),
-      new THREE.MeshStandardMaterial({ color: '#141518', roughness: 0.25, metalness: 0.2 }),
+      new THREE.BoxGeometry(3.96, 0.045, 0.64),
+      new THREE.MeshStandardMaterial({ color: '#16171b', roughness: 0.22, metalness: 0.24 }),
     );
     barTop.position.set(0, 0.1, -4.38);
     this.loungeGroup.add(barTop);
 
-    // Warm recessed bar alcove frame + glowing shelves
+    // Warm recessed bar alcove frame + dark mirror backing + glowing shelves
     const alcoveMat = new THREE.MeshStandardMaterial({
       color: '#2c1b12',
-      roughness: 0.48,
+      roughness: 0.45,
       metalness: 0.08,
     });
-    const alcoveFrame = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.35, 0.12), alcoveMat);
+    const alcoveFrame = new THREE.Mesh(new THREE.BoxGeometry(3.46, 1.38, 0.12), alcoveMat);
     alcoveFrame.position.set(0, 0.92, -4.64);
     this.loungeGroup.add(alcoveFrame);
+
+    const alcoveMirror = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.16, 1.18),
+      new THREE.MeshStandardMaterial({ color: '#1c1816', roughness: 0.14, metalness: 0.72 }),
+    );
+    alcoveMirror.position.set(0, 0.92, -4.57);
+    this.loungeGroup.add(alcoveMirror);
 
     const shelfGlowMat = new THREE.MeshBasicMaterial({ color: '#f5b056' });
     for (const sy of [0.55, 0.95, 1.35]) {
       const strip = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.035, 0.15), shelfGlowMat);
-      strip.position.set(0, sy, -4.58);
+      strip.position.set(0, sy, -4.54);
       this.loungeGroup.add(strip);
     }
 
-    // Lounge bottle silhouettes (InstancedMesh)
-    const bottleGeo = new THREE.CylinderGeometry(0.032, 0.042, 0.24, 10);
+    // Realistic LatheGeometry sculpted liquor bottles with shoulders, necks & caps
+    const bottleGeo = new THREE.LatheGeometry(
+      [
+        new THREE.Vector2(0.0, 0.0),
+        new THREE.Vector2(0.04, 0.005),
+        new THREE.Vector2(0.042, 0.14),
+        new THREE.Vector2(0.036, 0.165),
+        new THREE.Vector2(0.014, 0.195),
+        new THREE.Vector2(0.014, 0.245),
+        new THREE.Vector2(0.017, 0.255),
+        new THREE.Vector2(0.0, 0.258),
+      ],
+      14,
+    );
     const bottleMat = new THREE.MeshPhysicalMaterial({
       color: '#b45309',
-      roughness: 0.15,
-      metalness: 0.1,
+      roughness: 0.14,
+      metalness: 0.08,
       clearcoat: 1,
     });
     const bottleCount = 24;
     const bottles = new THREE.InstancedMesh(bottleGeo, bottleMat, bottleCount);
-    const palette = [new THREE.Color('#d97706'), new THREE.Color('#047857'), new THREE.Color('#991b1b'), new THREE.Color('#eab308')];
+    const palette = [
+      new THREE.Color('#d97706'),
+      new THREE.Color('#047857'),
+      new THREE.Color('#991b1b'),
+      new THREE.Color('#eab308'),
+    ];
     for (let i = 0; i < bottleCount; i++) {
       const row = i < 12 ? 0 : 1;
       const col = i % 12;
-      _dummy.position.set(-1.32 + col * 0.24, row === 0 ? 0.69 : 1.09, -4.52);
+      _dummy.position.set(-1.32 + col * 0.24, row === 0 ? 0.568 : 0.968, -4.49);
       _dummy.rotation.set(0, 0, 0);
-      _dummy.scale.set(1, 0.88 + (i % 3) * 0.14, 1);
+      _dummy.scale.set(1, 0.92 + (i % 3) * 0.12, 1);
       _dummy.updateMatrix();
       bottles.setMatrixAt(i, _dummy.matrix);
       bottles.setColorAt(i, palette[i % palette.length]);
@@ -1101,6 +1178,10 @@ export class PoolSceneController {
     this.camYawOffset = 0;
     this.camPitchOffset = 0;
     this.camZoomOffset = 0;
+    this.gyroYawOffset = 0;
+    this.gyroPitchOffset = 0;
+    this.gyroBaseAlpha = null;
+    this.gyroBaseBeta = null;
   }
 
   public setPullAmount(amount: number) {
@@ -1345,8 +1426,20 @@ export class PoolSceneController {
     let prevPinchDist: number | null = null;
     let prevTwoFingerMid: { x: number; y: number } | null = null;
 
+    const requestMotionPermission = () => {
+      if (this.gyroPermissionRequested) return;
+      this.gyroPermissionRequested = true;
+      const devOri = window.DeviceOrientationEvent as unknown as {
+        requestPermission?: () => Promise<'granted' | 'denied'>;
+      };
+      if (devOri && typeof devOri.requestPermission === 'function') {
+        devOri.requestPermission().catch(() => {});
+      }
+    };
+
     const onPointerDown = (e: PointerEvent) => {
       audioEngine.unlock();
+      requestMotionPermission();
       activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
       if (activePointers.size === 2) {
@@ -1471,7 +1564,35 @@ export class PoolSceneController {
     };
 
     const onOrientation = () => {
+      // Recalibrate gyro neutral point on physical phone screen orientation flip & refit viewport immediately
+      this.gyroBaseAlpha = null;
+      this.gyroBaseBeta = null;
+      this.gyroYawOffset = 0;
+      this.gyroPitchOffset = 0;
+      this.handleResize();
       window.setTimeout(() => this.handleResize(), 80);
+      window.setTimeout(() => this.handleResize(), 250);
+    };
+
+    const onDeviceOrientation = (e: DeviceOrientationEvent) => {
+      if (this.phase === 'tour' || this.cameraPreset === 'free') return;
+      if (e.alpha === null && e.beta === null) return;
+      const alpha = e.alpha ?? 0;
+      const beta = e.beta ?? 0;
+      if (this.gyroBaseAlpha === null || this.gyroBaseBeta === null) {
+        this.gyroBaseAlpha = alpha;
+        this.gyroBaseBeta = beta;
+        return;
+      }
+      // Shortest signed heading delta around 360deg compass wrap
+      let dAlpha = alpha - this.gyroBaseAlpha;
+      while (dAlpha > 180) dAlpha -= 360;
+      while (dAlpha < -180) dAlpha += 360;
+      const dBeta = THREE.MathUtils.clamp(beta - this.gyroBaseBeta, -45, 45);
+
+      const sens = Math.max(0.4, Math.min(1.8, this.options.cameraSensitivity));
+      this.gyroYawOffset = THREE.MathUtils.clamp((-dAlpha * Math.PI) / 180 * sens, -1.15, 1.15);
+      this.gyroPitchOffset = THREE.MathUtils.clamp((dBeta * Math.PI) / 180 * 0.55 * sens, -0.22, 0.42);
     };
 
     const onContextMenu = (e: MouseEvent) => e.preventDefault();
@@ -1480,7 +1601,10 @@ export class PoolSceneController {
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
     window.addEventListener('pointercancel', onPointerUp);
+    window.addEventListener('resize', onOrientation);
     window.addEventListener('orientationchange', onOrientation);
+    window.screen?.orientation?.addEventListener?.('change', onOrientation);
+    window.addEventListener('deviceorientation', onDeviceOrientation);
     dom.addEventListener('wheel', onWheel, { passive: true });
     dom.addEventListener('contextmenu', onContextMenu);
 
@@ -1489,7 +1613,10 @@ export class PoolSceneController {
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
       window.removeEventListener('pointercancel', onPointerUp);
+      window.removeEventListener('resize', onOrientation);
       window.removeEventListener('orientationchange', onOrientation);
+      window.screen?.orientation?.removeEventListener?.('change', onOrientation);
+      window.removeEventListener('deviceorientation', onDeviceOrientation);
       dom.removeEventListener('wheel', onWheel);
       dom.removeEventListener('contextmenu', onContextMenu);
     };
@@ -1533,27 +1660,35 @@ export class PoolSceneController {
     const portraitDist = this.camera.aspect < 0.9 ? (0.9 - this.camera.aspect) * 1.15 : 0;
 
     if (this.cameraPreset === 'overhead') {
-      const yawX = Math.sin(this.camYawOffset) * 0.35;
-      const yawZ = Math.cos(this.camYawOffset) * 0.06;
+      const yawX = Math.sin(this.camYawOffset + this.gyroYawOffset) * 0.35;
+      const yawZ = Math.cos(this.camYawOffset + this.gyroYawOffset) * 0.06;
       this.desiredCamPos.set(yawX, 2.75 + portraitDist * 0.85 + this.camZoomOffset, yawZ);
       this.desiredCamTarget.set(0, 0, 0);
     } else if (this.phase === 'simulating' || !cue || cue.pocketed) {
-      // Wide cinematic spectator angle during ball motion (respects user yaw/pitch orbit)
-      const specYaw = 0.64 + this.camYawOffset;
+      // Wide cinematic spectator angle during ball motion (respects user + gyro yaw/pitch orbit)
+      const specYaw = 0.64 + this.camYawOffset + this.gyroYawOffset;
       const specR = 2.35 + portraitDist * 0.75 + this.camZoomOffset * 0.5;
-      const specH = THREE.MathUtils.clamp(1.45 + this.camPitchOffset * 0.9 + this.camZoomOffset * 0.4, 0.65, 2.5);
+      const specH = THREE.MathUtils.clamp(
+        1.45 + (this.camPitchOffset + this.gyroPitchOffset) * 0.9 + this.camZoomOffset * 0.4,
+        0.65,
+        2.5,
+      );
       this.desiredCamPos.set(Math.sin(specYaw) * specR, specH, Math.cos(specYaw) * specR);
       this.desiredCamTarget.set(0, 0, -0.1);
     } else {
-      // Classic 3D pool player behind-the-cue perspective with interactive orbit yaw & pitch tilt
-      const viewAngle = this.aimAngle + this.camYawOffset;
+      // Classic 3D pool player behind-the-cue perspective with interactive orbit + gyro yaw/pitch tilt
+      const viewAngle = this.aimAngle + this.camYawOffset + this.gyroYawOffset;
       const dirX = Math.cos(viewAngle);
       const dirZ = Math.sin(viewAngle);
       const aimDirX = Math.cos(this.aimAngle);
       const aimDirZ = Math.sin(this.aimAngle);
 
       const baseDist = 0.95 + portraitDist * 0.72 + this.camZoomOffset;
-      const elevAngle = THREE.MathUtils.clamp(0.41 + this.camPitchOffset + Math.max(0, this.camZoomOffset * 0.25), 0.18, 1.15);
+      const elevAngle = THREE.MathUtils.clamp(
+        0.41 + this.camPitchOffset + this.gyroPitchOffset + Math.max(0, this.camZoomOffset * 0.25),
+        0.18,
+        1.15,
+      );
       const horizDist = Math.cos(elevAngle) * baseDist;
       const height = Math.sin(elevAngle) * baseDist + 0.04;
 
