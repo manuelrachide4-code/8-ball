@@ -232,3 +232,75 @@ test('corner and side pockets capture angled shots cleanly without escaping tabl
   }
   assert.equal(sideRack[1].pocketed, true, 'Side pocket shot should be pocketed cleanly');
 });
+
+test('opponent potted ball counts and scoreboard update immediately in 8-ball and 9-ball', () => {
+  const rack8 = createInitialRack('8ball');
+  let s8 = createInitialMatchState({
+    mode: '8ball',
+    opponentType: 'ai',
+    aiDifficulty: 'medium',
+    player1Name: 'Player',
+    player1Avatar: 'avatar_ace',
+    player1Elo: 1200,
+  });
+  // Break miss -> opponent turn
+  s8 = resolveTurn(s8, rack8, {
+    pocketedBallIds: [],
+    firstHitBallId: 1,
+    railContactsAfterHit: 2,
+    cuePocketed: false,
+  }).nextState;
+  assert.equal(s8.currentTurn, 1);
+
+  // Opponent pots 2 solid balls (#1 and #3)
+  rack8.find((b) => b.id === 1)!.pocketed = true;
+  rack8.find((b) => b.id === 3)!.pocketed = true;
+  s8 = resolveTurn(s8, rack8, {
+    pocketedBallIds: [1, 3],
+    firstHitBallId: 1,
+    railContactsAfterHit: 1,
+    cuePocketed: false,
+  }).nextState;
+  assert.equal(s8.players[1].pottedBalls.length, 2);
+  assert.equal(s8.players[1].score, 2);
+  assert.equal(s8.players[0].score, 0);
+
+  // Opponent accidentally pots a stripe (#10) while on solids -> counts for Player 1!
+  rack8.find((b) => b.id === 10)!.pocketed = true;
+  s8 = resolveTurn(s8, rack8, {
+    pocketedBallIds: [10],
+    firstHitBallId: 2,
+    railContactsAfterHit: 1,
+    cuePocketed: false,
+  }).nextState;
+  assert.equal(s8.players[0].pottedBalls.length, 1);
+  assert.equal(s8.players[0].score, 1);
+  assert.equal(s8.players[1].score, 2);
+
+  // 9-ball opponent live pot count
+  const rack9 = createInitialRack('9ball');
+  let s9 = createInitialMatchState({
+    mode: '9ball',
+    opponentType: 'ai',
+    aiDifficulty: 'medium',
+    player1Name: 'Player',
+    player1Avatar: 'avatar_ace',
+    player1Elo: 1200,
+  });
+  s9 = resolveTurn(s9, rack9, {
+    pocketedBallIds: [],
+    firstHitBallId: 1,
+    railContactsAfterHit: 2,
+    cuePocketed: false,
+  }).nextState;
+  rack9.find((b) => b.id === 1)!.pocketed = true;
+  s9 = resolveTurn(s9, rack9, {
+    pocketedBallIds: [1],
+    firstHitBallId: 1,
+    railContactsAfterHit: 1,
+    cuePocketed: false,
+  }).nextState;
+  assert.equal(s9.players[1].pottedBalls.length, 1);
+  assert.equal(s9.players[1].score, 1);
+});
+

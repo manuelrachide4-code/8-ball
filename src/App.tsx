@@ -497,6 +497,16 @@ export default function App() {
         } else if (e.key === 'ArrowRight' || e.key.toLowerCase() === 'd') {
           const sc = sceneRef.current;
           if (sc) sc.setAimAngle(sc.getAimAngle() + 0.025);
+        } else if (e.key.toLowerCase() === 'q') {
+          sceneRef.current?.rotateView(-0.18, 0);
+        } else if (e.key.toLowerCase() === 'e') {
+          sceneRef.current?.rotateView(0.18, 0);
+        } else if (e.key === 'ArrowUp' || e.key.toLowerCase() === 'w') {
+          sceneRef.current?.rotateView(0, 0.08);
+        } else if (e.key === 'ArrowDown' || e.key.toLowerCase() === 's') {
+          sceneRef.current?.rotateView(0, -0.08);
+        } else if (e.key.toLowerCase() === 'r') {
+          sceneRef.current?.resetViewOrbit();
         } else if (e.key === ' ') {
           e.preventDefault();
           handleShoot(0.65);
@@ -552,7 +562,7 @@ export default function App() {
     : false;
 
   return (
-    <div className="relative w-screen h-screen overflow-hidden bg-[#0e0c0b]">
+    <div className="relative w-full h-dvh overflow-hidden bg-[#0e0c0b]">
       {/* Isolated 3D WebGL Canvas Mount */}
       <div
         ref={mountRef}
@@ -647,6 +657,12 @@ export default function App() {
           onFineAimDelta={(delta) => {
             const sc = sceneRef.current;
             if (sc) sc.setAimAngle(sc.getAimAngle() + delta);
+          }}
+          onRotateCamera={(dYaw, dPitch = 0) => {
+            sceneRef.current?.rotateView(dYaw, dPitch);
+          }}
+          onResetCameraOrbit={() => {
+            sceneRef.current?.resetViewOrbit();
           }}
           onCycleCamera={() => {
             const order: CameraPreset[] = ['aim', 'overhead', 'free'];

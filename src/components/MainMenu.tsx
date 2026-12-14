@@ -55,7 +55,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   const isOnline = useOnlineStatus();
 
   return (
-    <div className="fixed inset-0 z-20 pointer-events-none flex flex-col justify-between p-4 sm:p-8">
+    <div className="fixed inset-0 z-20 pointer-events-none flex flex-col justify-between p-3 sm:p-8 [@media(max-height:520px)]:p-2.5 overflow-y-auto">
       {/* Top Bar: Compact Profile, Install/Shortcut & Utility Controls */}
       <motion.div
         initial={{ opacity: 0, y: -16 }}
@@ -133,7 +133,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: -16 }}
               transition={{ type: 'spring', stiffness: 320, damping: 28 }}
-              className="space-y-6"
+              className="space-y-4 sm:space-y-6 [@media(max-height:520px)]:space-y-2.5"
             >
               <motion.div
                 initial={{ opacity: 0, y: 10, scale: 0.96 }}
@@ -427,7 +427,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={{ delay: 0.25 }}
-        className="text-center text-[11px] font-medium text-stone-300/80 tracking-wide"
+        className="text-center text-[11px] font-medium text-stone-300/80 tracking-wide [@media(max-height:520px)]:hidden"
       >
         Drag Felt to Aim · Pull Power Meter to Shoot · Wheel Zoom · Enter / Space to Start
       </motion.div>

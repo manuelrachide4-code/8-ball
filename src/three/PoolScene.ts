@@ -111,12 +111,14 @@ export class PoolSceneController {
   private strikeStartPull = 0;
   private pendingShot: ShotInput | null = null;
 
-  // Camera smooth targets
+  // Camera smooth targets & interactive rotation/zoom
   private desiredCamPos = new THREE.Vector3(0, 1.35, 2.25);
   private desiredCamTarget = new THREE.Vector3(0, 0.04, 0);
   private cameraShakeTrauma = 0;
   private manualOrbitActive = false;
   private camZoomOffset = 0;
+  private camYawOffset = 0;
+  private camPitchOffset = 0;
 
   // Scene groups & meshes
   private tableGroup = new THREE.Group();
@@ -274,10 +276,11 @@ export class PoolSceneController {
       this.renderer.compile(this.scene, this.camera);
     }
 
-    // 7. Events & ResizeObserver
+    // 7. Events, ResizeObserver & Orientation handling
     this.bindInputEvents();
     this.resizeObserver = new ResizeObserver(() => this.handleResize());
     this.resizeObserver.observe(this.container);
+    this.handleResize();
 
     // 8. Defer initial tick until caller finishes syncRack / startMatch on mount
     this.lastTime = performance.now();
@@ -1048,6 +1051,9 @@ export class PoolSceneController {
       this.inKitchenOnly = options.inKitchenOnly;
     }
     this.manualOrbitActive = false;
+    if (phase === 'aiming' || phase === 'placing' || phase === 'tour') {
+      this.camYawOffset = 0;
+    }
     this.placementRing.visible = phase === 'placing' && this.userCanControl;
     this.controls.enabled = this.cameraPreset === 'free' && phase !== 'tour';
 
@@ -1069,7 +1075,32 @@ export class PoolSceneController {
     this.cameraPreset = preset;
     this.manualOrbitActive = false;
     this.camZoomOffset = 0;
+    this.camYawOffset = 0;
+    this.camPitchOffset = 0;
     this.controls.enabled = preset === 'free' && this.phase !== 'tour';
+  }
+
+  public rotateView(dYaw: number, dPitch = 0) {
+    if (this.phase === 'tour') return;
+    if (this.cameraPreset === 'free') {
+      // Orbit around current target in free mode
+      _vec3.copy(this.camera.position).sub(this.controls.target);
+      const spherical = new THREE.Spherical().setFromVector3(_vec3);
+      spherical.theta -= dYaw;
+      spherical.phi = THREE.MathUtils.clamp(spherical.phi - dPitch, 0.12, Math.PI * 0.46);
+      _vec3.setFromSpherical(spherical);
+      this.camera.position.copy(this.controls.target).add(_vec3);
+      this.camera.lookAt(this.controls.target);
+      return;
+    }
+    this.camYawOffset += dYaw;
+    this.camPitchOffset = THREE.MathUtils.clamp(this.camPitchOffset + dPitch, -0.18, 0.62);
+  }
+
+  public resetViewOrbit() {
+    this.camYawOffset = 0;
+    this.camPitchOffset = 0;
+    this.camZoomOffset = 0;
   }
 
   public setPullAmount(amount: number) {
@@ -1154,6 +1185,8 @@ export class PoolSceneController {
     this.isSimulating = true;
     this.phase = 'simulating';
     this.pullAmount = 0;
+    this.aimGroup.visible = false;
+    this.cueGroup.visible = false;
   }
 
   private positionBeam(mesh: THREE.Mesh, x1: number, z1: number, x2: number, z2: number, y: number) {
@@ -1246,11 +1279,23 @@ export class PoolSceneController {
   }
 
   private updateCuePosition() {
+    // Never follow or render the cue stick while balls are in motion or game is paused
+    if (this.phase === 'simulating' || this.phase === 'paused') {
+      this.cueGroup.visible = false;
+      return;
+    }
+
     const cue = this.balls.find((b) => b.id === 0);
     if (!cue || cue.pocketed) {
       this.cueGroup.visible = false;
       return;
     }
+
+    this.cueGroup.visible =
+      this.phase === 'aiming' ||
+      this.phase === 'placing' ||
+      this.phase === 'shooting' ||
+      this.phase === 'tour';
 
     const dirX = Math.cos(this.aimAngle);
     const dirZ = Math.sin(this.aimAngle);
@@ -1263,7 +1308,7 @@ export class PoolSceneController {
     let offset = this.dims.ballRadius + 0.025 + this.pullAmount * 0.26 + idleFloat;
     if (this.strikeAnimActive) {
       const p = Math.min(1, this.strikeAnimT / 0.085);
-      offset = this.dims.ballRadius + 0.025 + this.strikeStartPull * 0.26 * (1 - p) - p * 0.02;
+      offset = this.dims.ballRadius + 0.025 + this.strikeStartPull * 0.26 * (1 - p) - p * 0.018;
     }
 
     // Slight spin tip visual offset
@@ -1296,19 +1341,37 @@ export class PoolSceneController {
     };
 
     let isDraggingCueBall = false;
+    const activePointers = new Map<number, { x: number; y: number }>();
+    let prevPinchDist: number | null = null;
+    let prevTwoFingerMid: { x: number; y: number } | null = null;
 
     const onPointerDown = (e: PointerEvent) => {
       audioEngine.unlock();
-      if (!this.userCanControl || (this.phase !== 'aiming' && this.phase !== 'placing')) return;
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
-      this.lastPointerX = e.clientX;
-      this.lastPointerY = e.clientY;
+      if (activePointers.size === 2) {
+        isDraggingCueBall = false;
+        this.isDraggingAim = false;
+        this.isDraggingOrbit = true;
+        const pts = Array.from(activePointers.values());
+        prevPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+        prevTwoFingerMid = { x: (pts[0].x + pts[1].x) * 0.5, y: (pts[0].y + pts[1].y) * 0.5 };
+        return;
+      }
 
-      if (e.button === 2 || this.cameraPreset === 'free') {
+      if (this.phase === 'tour') return;
+      if (e.button === 2 || this.cameraPreset === 'free' || this.phase === 'simulating') {
+        this.lastPointerX = e.clientX;
+        this.lastPointerY = e.clientY;
         this.isDraggingOrbit = true;
         this.manualOrbitActive = true;
         return;
       }
+
+      if (!this.userCanControl || (this.phase !== 'aiming' && this.phase !== 'placing')) return;
+
+      this.lastPointerX = e.clientX;
+      this.lastPointerY = e.clientY;
 
       if (this.phase === 'placing') {
         const pt = getRayFeltPoint(e.clientX, e.clientY);
@@ -1323,16 +1386,41 @@ export class PoolSceneController {
     };
 
     const onPointerMove = (e: PointerEvent) => {
-      if (!this.userCanControl) return;
+      if (activePointers.has(e.pointerId)) {
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      }
+
+      // Two-finger pinch zoom & camera orbit rotation on mobile touchscreens
+      if (activePointers.size >= 2 && this.cameraPreset !== 'free') {
+        const pts = Array.from(activePointers.values());
+        const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+        const mid = { x: (pts[0].x + pts[1].x) * 0.5, y: (pts[0].y + pts[1].y) * 0.5 };
+        if (prevPinchDist !== null) {
+          this.camZoomOffset = THREE.MathUtils.clamp(
+            this.camZoomOffset + (prevPinchDist - dist) * 0.004,
+            -0.35,
+            0.95,
+          );
+        }
+        if (prevTwoFingerMid !== null) {
+          this.rotateView((mid.x - prevTwoFingerMid.x) * 0.007, (mid.y - prevTwoFingerMid.y) * 0.005);
+        }
+        prevPinchDist = dist;
+        prevTwoFingerMid = mid;
+        return;
+      }
+
       const dx = e.clientX - this.lastPointerX;
       const dy = e.clientY - this.lastPointerY;
       this.lastPointerX = e.clientX;
       this.lastPointerY = e.clientY;
 
       if (this.isDraggingOrbit && this.cameraPreset !== 'free') {
-        this.camZoomOffset = THREE.MathUtils.clamp(this.camZoomOffset + dy * 0.004, -0.35, 0.75);
+        this.rotateView(dx * 0.0075 * this.options.cameraSensitivity, dy * 0.0045);
         return;
       }
+
+      if (!this.userCanControl) return;
 
       if (isDraggingCueBall && this.phase === 'placing') {
         const pt = getRayFeltPoint(e.clientX, e.clientY);
@@ -1353,14 +1441,24 @@ export class PoolSceneController {
       if (this.phase === 'aiming' || this.phase === 'placing') {
         const sens = 0.0055 * this.options.cameraSensitivity;
         this.aimAngle += dx * sens;
+        if (Math.abs(dy) > 0.5) {
+          this.camPitchOffset = THREE.MathUtils.clamp(this.camPitchOffset + dy * 0.0025, -0.18, 0.58);
+        }
         this.updateAimVisuals();
       }
     };
 
-    const onPointerUp = () => {
-      isDraggingCueBall = false;
-      this.isDraggingAim = false;
-      this.isDraggingOrbit = false;
+    const onPointerUp = (e: PointerEvent) => {
+      activePointers.delete(e.pointerId);
+      if (activePointers.size < 2) {
+        prevPinchDist = null;
+        prevTwoFingerMid = null;
+      }
+      if (activePointers.size === 0) {
+        isDraggingCueBall = false;
+        this.isDraggingAim = false;
+        this.isDraggingOrbit = false;
+      }
     };
 
     const onWheel = (e: WheelEvent) => {
@@ -1368,8 +1466,12 @@ export class PoolSceneController {
       this.camZoomOffset = THREE.MathUtils.clamp(
         this.camZoomOffset + e.deltaY * 0.001,
         -0.35,
-        0.85,
+        0.95,
       );
+    };
+
+    const onOrientation = () => {
+      window.setTimeout(() => this.handleResize(), 80);
     };
 
     const onContextMenu = (e: MouseEvent) => e.preventDefault();
@@ -1377,6 +1479,8 @@ export class PoolSceneController {
     dom.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerUp);
+    window.addEventListener('orientationchange', onOrientation);
     dom.addEventListener('wheel', onWheel, { passive: true });
     dom.addEventListener('contextmenu', onContextMenu);
 
@@ -1384,6 +1488,8 @@ export class PoolSceneController {
       dom.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerUp);
+      window.removeEventListener('orientationchange', onOrientation);
       dom.removeEventListener('wheel', onWheel);
       dom.removeEventListener('contextmenu', onContextMenu);
     };
@@ -1395,7 +1501,10 @@ export class PoolSceneController {
     if (this.disposed) return;
     const width = Math.max(this.container.clientWidth, 320);
     const height = Math.max(this.container.clientHeight, 240);
-    this.camera.aspect = width / height;
+    const aspect = width / height;
+    this.camera.aspect = aspect;
+    // Widen vertical FOV automatically on portrait screens so full table width stays visible
+    this.camera.fov = aspect < 0.9 ? Math.min(64, 45 + (0.9 - aspect) * 34) : 45;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height);
   }
@@ -1403,10 +1512,11 @@ export class PoolSceneController {
   private updateCamera(dt: number) {
     if (this.phase === 'tour') {
       this.tourTime += dt * 0.22;
-      const radius = 2.35;
+      const portraitExtra = this.camera.aspect < 0.9 ? (0.9 - this.camera.aspect) * 1.15 : 0;
+      const radius = 2.35 + portraitExtra;
       this.camera.position.set(
         Math.sin(this.tourTime) * radius,
-        1.15 + Math.sin(this.tourTime * 0.7) * 0.14,
+        1.15 + portraitExtra * 0.35 + Math.sin(this.tourTime * 0.7) * 0.14,
         Math.cos(this.tourTime) * radius * 1.15,
       );
       this.camera.lookAt(0, 0.02, -0.1);
@@ -1420,30 +1530,42 @@ export class PoolSceneController {
     }
 
     const cue = this.balls.find((b) => b.id === 0);
+    const portraitDist = this.camera.aspect < 0.9 ? (0.9 - this.camera.aspect) * 1.15 : 0;
 
     if (this.cameraPreset === 'overhead') {
-      this.desiredCamPos.set(0, 2.75 + this.camZoomOffset, 0.02);
+      const yawX = Math.sin(this.camYawOffset) * 0.35;
+      const yawZ = Math.cos(this.camYawOffset) * 0.06;
+      this.desiredCamPos.set(yawX, 2.75 + portraitDist * 0.85 + this.camZoomOffset, yawZ);
       this.desiredCamTarget.set(0, 0, 0);
     } else if (this.phase === 'simulating' || !cue || cue.pocketed) {
-      // Wide cinematic spectator angle during ball motion
-      this.desiredCamPos.set(1.45, 1.45 + this.camZoomOffset * 0.5, 1.95);
+      // Wide cinematic spectator angle during ball motion (respects user yaw/pitch orbit)
+      const specYaw = 0.64 + this.camYawOffset;
+      const specR = 2.35 + portraitDist * 0.75 + this.camZoomOffset * 0.5;
+      const specH = THREE.MathUtils.clamp(1.45 + this.camPitchOffset * 0.9 + this.camZoomOffset * 0.4, 0.65, 2.5);
+      this.desiredCamPos.set(Math.sin(specYaw) * specR, specH, Math.cos(specYaw) * specR);
       this.desiredCamTarget.set(0, 0, -0.1);
     } else {
-      // Classic 3D pool player behind-the-cue perspective (like reference screenshots 1 & 2)
-      const dirX = Math.cos(this.aimAngle);
-      const dirZ = Math.sin(this.aimAngle);
-      const dist = 0.92 + this.camZoomOffset;
-      const height = 0.4 + Math.max(0, this.camZoomOffset * 0.35);
+      // Classic 3D pool player behind-the-cue perspective with interactive orbit yaw & pitch tilt
+      const viewAngle = this.aimAngle + this.camYawOffset;
+      const dirX = Math.cos(viewAngle);
+      const dirZ = Math.sin(viewAngle);
+      const aimDirX = Math.cos(this.aimAngle);
+      const aimDirZ = Math.sin(this.aimAngle);
+
+      const baseDist = 0.95 + portraitDist * 0.72 + this.camZoomOffset;
+      const elevAngle = THREE.MathUtils.clamp(0.41 + this.camPitchOffset + Math.max(0, this.camZoomOffset * 0.25), 0.18, 1.15);
+      const horizDist = Math.cos(elevAngle) * baseDist;
+      const height = Math.sin(elevAngle) * baseDist + 0.04;
 
       this.desiredCamPos.set(
-        cue.x - dirX * dist,
+        cue.x - dirX * horizDist,
         height,
-        cue.z - dirZ * dist,
+        cue.z - dirZ * horizDist,
       );
       this.desiredCamTarget.set(
-        cue.x + dirX * 0.65,
+        cue.x + aimDirX * 0.55,
         0.01,
-        cue.z + dirZ * 0.65,
+        cue.z + aimDirZ * 0.55,
       );
     }
 
@@ -1538,8 +1660,8 @@ export class PoolSceneController {
     const dt = Math.min(Math.max(rawDt, 0.001), 0.05);
 
     if (this.strikeAnimActive) {
-      this.strikeAnimT += dt;
-      if (this.strikeAnimT >= 0.085) {
+      this.strikeAnimT += Math.min(Math.max(rawDt, 0.001), 0.08);
+      if (this.strikeAnimT >= 0.045) {
         this.strikeAnimActive = false;
         this.commitPendingShot();
       }

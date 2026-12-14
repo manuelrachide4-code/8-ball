@@ -4,10 +4,12 @@ import {
   Camera,
   ChevronLeft,
   ChevronRight,
+  Compass,
   Crosshair,
   Menu,
   MessageSquare,
   RotateCcw,
+  RotateCw,
   Send,
   Sparkles,
   Trophy,
@@ -39,6 +41,8 @@ interface GameHUDProps {
   onShoot: (power: number) => void;
   onSpinChange: (spin: SpinInput) => void;
   onFineAimDelta: (deltaRad: number) => void;
+  onRotateCamera: (dYaw: number, dPitch?: number) => void;
+  onResetCameraOrbit: () => void;
   onCycleCamera: () => void;
   onToggleMute: () => void;
   onTogglePause: () => void;
@@ -66,6 +70,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onShoot,
   onSpinChange,
   onFineAimDelta,
+  onRotateCamera,
+  onResetCameraOrbit,
   onCycleCamera,
   onToggleMute,
   onTogglePause,
@@ -132,18 +138,30 @@ export const GameHUD: React.FC<GameHUDProps> = ({
     return 'FREE TABLE';
   };
 
+  const formatPottedLabel = (count: number) =>
+    match.mode === '8ball' ? `${count}/7` : `${count}`;
+
+  const spinLabel = (() => {
+    const parts: string[] = [];
+    if (spin.y > 0.25) parts.push('Top');
+    else if (spin.y < -0.25) parts.push('Back');
+    if (spin.x < -0.25) parts.push('Left');
+    else if (spin.x > 0.25) parts.push('Right');
+    return parts.length > 0 ? parts.join(' · ') : 'Center';
+  })();
+
   const isGameOver = match.winnerIndex !== null;
 
   return (
-    <div className="fixed inset-0 z-20 pointer-events-none select-none flex flex-col justify-between p-2 sm:p-4">
-      {/* TOP BAR (Players, Potted Balls, Score, Utility Icons) */}
+    <div className="fixed inset-0 z-20 pointer-events-none select-none flex flex-col justify-between p-1.5 sm:p-4 [@media(max-height:520px)]:p-1.5">
+      {/* TOP BAR (Players, Live Potted Ball Counts, Score, Utility Icons) */}
       <motion.div
         initial={{ opacity: 0, y: -18 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ type: 'spring', stiffness: 320, damping: 26 }}
-        className="flex flex-col items-center gap-1.5 w-full"
+        className="flex flex-col items-center gap-1 [@media(max-height:520px)]:gap-0.5 w-full"
       >
-        <div className="w-full max-w-5xl flex items-center justify-between gap-2">
+        <div className="w-full max-w-5xl flex items-center justify-between gap-1 sm:gap-2">
           {/* Left: Menu + Player 1 */}
           <motion.div
             animate={{
@@ -151,37 +169,46 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               scale: match.currentTurn === 0 && !isGameOver ? 1.015 : 1,
             }}
             transition={{ duration: 0.25 }}
-            className="pointer-events-auto flex items-center gap-2 sm:gap-3 bg-[#10141a]/92 border rounded-xl px-2.5 py-1.5 shadow-lg"
+            className="pointer-events-auto min-w-0 flex items-center gap-1.5 sm:gap-2.5 bg-[#10141a]/92 border rounded-xl px-1.5 sm:px-2.5 py-1 sm:py-1.5 shadow-lg"
           >
             <button
               type="button"
               onClick={onTogglePause}
               aria-label="Pause Menu"
               tabIndex={-1}
-              className="w-9 h-9 flex items-center justify-center rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white transition-colors"
+              className="w-8 h-8 sm:w-9 sm:h-9 shrink-0 flex items-center justify-center rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white transition-colors"
             >
               <Menu className="w-4 h-4" />
             </button>
 
-            <AvatarBadge avatarId={p1.avatarId} size={34} active={match.currentTurn === 0 && !isGameOver} />
+            <div className="shrink-0">
+              <AvatarBadge avatarId={p1.avatarId} size={30} active={match.currentTurn === 0 && !isGameOver} />
+            </div>
             <div className="min-w-0">
-              <div className="flex items-center gap-1.5">
-                <span className="text-xs sm:text-sm font-black text-stone-100 truncate max-w-[90px] sm:max-w-[130px]">
+              <div className="flex items-center gap-1">
+                <span className="text-[11px] sm:text-sm font-black text-stone-100 truncate max-w-[58px] sm:max-w-[120px]">
                   {p1.name}
                 </span>
-                <span className="text-[10px] font-bold uppercase text-amber-300 hidden md:inline">
+                <span
+                  data-testid="p1-potted-count"
+                  aria-label={`${p1.name} potted ${p1.pottedBalls.length} balls`}
+                  className="px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-500/40 text-[10px] font-black text-emerald-300 tabular-nums shrink-0"
+                >
+                  {formatPottedLabel(p1.pottedBalls.length)}
+                </span>
+                <span className="text-[10px] font-bold uppercase text-amber-300 hidden lg:inline">
                   {renderGroupLabel(0)}
                 </span>
               </div>
-              <div className="flex items-center gap-0.5 mt-0.5 h-4">
-                {p1.pottedBalls.slice(-7).map((id) => (
+              <div className="flex items-center gap-0.5 mt-0.5 h-3.5 sm:h-4">
+                {p1.pottedBalls.slice(-5).map((id) => (
                   <motion.div
                     key={id}
                     initial={{ scale: 0, rotate: -90 }}
                     animate={{ scale: 1, rotate: 0 }}
                     transition={{ type: 'spring', stiffness: 450, damping: 20 }}
                   >
-                    <BallMiniIcon num={id} size={15} />
+                    <BallMiniIcon num={id} size={13} />
                   </motion.div>
                 ))}
               </div>
@@ -189,8 +216,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           </motion.div>
 
           {/* Center Scoreboard */}
-          <div className="flex flex-col items-center px-2.5 sm:px-5 py-1 rounded-xl bg-[#10141a]/92 border border-[#d4af37]/40 shadow-lg shrink-0">
-            <div className="text-[10px] font-black uppercase tracking-widest text-amber-400">
+          <div className="flex flex-col items-center px-2 sm:px-4 py-1 rounded-xl bg-[#10141a]/92 border border-[#d4af37]/40 shadow-lg shrink-0">
+            <div className="text-[9px] sm:text-[10px] font-black uppercase tracking-widest text-amber-400">
               {match.mode.toUpperCase()}
             </div>
             <motion.div
@@ -198,46 +225,55 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               initial={{ scale: 1.25, color: '#fbbf24' }}
               animate={{ scale: 1, color: '#ffffff' }}
               transition={{ type: 'spring', stiffness: 360, damping: 22 }}
-              className="text-base sm:text-xl font-black tabular-nums leading-tight whitespace-nowrap"
+              className="text-sm sm:text-xl font-black tabular-nums leading-tight whitespace-nowrap"
             >
               {p1.score} - {p2.score}
             </motion.div>
           </div>
 
-          {/* Right: Player 2 + Utility Controls */}
+          {/* Right: Player 2 (always visible on all viewports) + Desktop Utility Controls */}
           <motion.div
             animate={{
               borderColor: match.currentTurn === 1 && !isGameOver ? 'rgba(52, 211, 153, 0.75)' : 'rgba(68, 64, 60, 0.8)',
               scale: match.currentTurn === 1 && !isGameOver ? 1.015 : 1,
             }}
             transition={{ duration: 0.25 }}
-            className="pointer-events-auto flex items-center gap-2 sm:gap-3 bg-[#10141a]/92 border rounded-xl px-2.5 py-1.5 shadow-lg"
+            className="pointer-events-auto min-w-0 flex items-center gap-1.5 sm:gap-2.5 bg-[#10141a]/92 border rounded-xl px-1.5 sm:px-2.5 py-1 sm:py-1.5 shadow-lg"
           >
             {match.mode !== 'practice' ? (
               <>
-                <div className="min-w-0 text-right hidden sm:block">
-                  <div className="flex items-center justify-end gap-1.5">
-                    <span className="text-[10px] font-bold uppercase text-amber-300 hidden md:inline">
+                <div className="min-w-0 text-right">
+                  <div className="flex items-center justify-end gap-1">
+                    <span className="text-[10px] font-bold uppercase text-amber-300 hidden lg:inline">
                       {renderGroupLabel(1)}
                     </span>
-                    <span className="text-xs sm:text-sm font-black text-stone-100 truncate max-w-[110px]">
+                    <span
+                      data-testid="p2-potted-count"
+                      aria-label={`${p2.name} potted ${p2.pottedBalls.length} balls`}
+                      className="px-1.5 py-0.5 rounded bg-sky-500/20 border border-sky-500/40 text-[10px] font-black text-sky-300 tabular-nums shrink-0"
+                    >
+                      {formatPottedLabel(p2.pottedBalls.length)}
+                    </span>
+                    <span className="text-[11px] sm:text-sm font-black text-stone-100 truncate max-w-[58px] sm:max-w-[110px]">
                       {p2.name}
                     </span>
                   </div>
-                  <div className="flex items-center justify-end gap-0.5 mt-0.5 h-4">
-                    {p2.pottedBalls.slice(-7).map((id) => (
+                  <div className="flex items-center justify-end gap-0.5 mt-0.5 h-3.5 sm:h-4">
+                    {p2.pottedBalls.slice(-5).map((id) => (
                       <motion.div
                         key={id}
                         initial={{ scale: 0, rotate: 90 }}
                         animate={{ scale: 1, rotate: 0 }}
                         transition={{ type: 'spring', stiffness: 450, damping: 20 }}
                       >
-                        <BallMiniIcon num={id} size={15} />
+                        <BallMiniIcon num={id} size={13} />
                       </motion.div>
                     ))}
                   </div>
                 </div>
-                <AvatarBadge avatarId={p2.avatarId} size={34} active={match.currentTurn === 1 && !isGameOver} />
+                <div className="shrink-0">
+                  <AvatarBadge avatarId={p2.avatarId} size={30} active={match.currentTurn === 1 && !isGameOver} />
+                </div>
               </>
             ) : (
               <button
@@ -245,72 +281,139 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 onClick={onResetPracticeRack}
                 aria-label="Re-rack Practice Table"
                 tabIndex={-1}
-                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 text-xs font-bold text-stone-200"
+                className="flex items-center gap-1 px-2 py-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 text-xs font-bold text-stone-200"
               >
                 <RotateCcw className="w-3.5 h-3.5 text-sky-400" />
                 <span className="hidden sm:inline">Re-Rack</span>
               </button>
             )}
 
+            {/* Utility buttons shown inline on sm+ */}
+            <div className="hidden sm:flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={onCycleCamera}
+                aria-label={`Camera Mode: ${cameraPreset}`}
+                tabIndex={-1}
+                className="flex items-center gap-1 px-2.5 h-8 sm:h-9 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-200 text-[11px] font-bold uppercase"
+              >
+                <Camera className="w-4 h-4 text-sky-400" />
+                <span className="hidden md:inline">{cameraPreset}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onToggleMute}
+                aria-label={soundEnabled ? 'Mute Audio' : 'Unmute Audio'}
+                tabIndex={-1}
+                className="w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-200"
+              >
+                {soundEnabled ? <Volume2 className="w-4 h-4 text-amber-400" /> : <VolumeX className="w-4 h-4 text-stone-400" />}
+              </button>
+
+              {match.opponentType === 'online' && (
+                <button
+                  type="button"
+                  onClick={() => setChatOpen((v) => !v)}
+                  aria-label="Toggle Match Chat"
+                  tabIndex={-1}
+                  className="w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center rounded-lg bg-stone-800 hover:bg-stone-700 text-emerald-400"
+                >
+                  <MessageSquare className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+          </motion.div>
+        </div>
+
+        {/* Turn / Foul Status + Camera Rotation Strip */}
+        <div className="w-full max-w-5xl flex flex-wrap items-center justify-center gap-1.5">
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={`${match.statusMessage}-${match.foulMessage ?? ''}-${match.ballInHand}`}
+              initial={{ opacity: 0, y: -6, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 4 }}
+              transition={{ duration: 0.2 }}
+              className={`px-3 py-0.5 sm:py-1 rounded-lg text-[11px] sm:text-xs font-bold tracking-wide shadow ${
+                match.foulMessage
+                  ? 'bg-red-900/95 border border-red-400/60 text-red-100'
+                  : match.ballInHand && isMyTurn
+                    ? 'bg-amber-500 text-stone-950'
+                    : 'bg-[#10141a]/88 border border-stone-700/70 text-stone-200'
+              }`}
+            >
+              {match.ballInHand && isMyTurn
+                ? `${match.statusMessage} — Drag Cue Ball on Table to Place`
+                : match.statusMessage}
+              {prediction?.hitType === 'ball' && !prediction.isLegalTarget && canAct && (
+                <span className="ml-2 text-red-300 uppercase">· Illegal Target</span>
+              )}
+            </motion.div>
+          </AnimatePresence>
+
+          {/* Compact 3D View Rotation & Mobile Utility Controls */}
+          <div className="pointer-events-auto flex items-center gap-1 bg-[#10141a]/92 border border-stone-700/80 rounded-lg px-1.5 py-0.5 shadow">
+            <button
+              type="button"
+              onClick={() => onRotateCamera(-0.32, 0)}
+              aria-label="Rotate Camera Left"
+              tabIndex={-1}
+              className="w-7 h-7 flex items-center justify-center rounded bg-stone-800 hover:bg-stone-700 text-stone-200"
+            >
+              <RotateCcw className="w-3.5 h-3.5 text-sky-400" />
+            </button>
+            <button
+              type="button"
+              onClick={() => onRotateCamera(0.32, 0)}
+              aria-label="Rotate Camera Right"
+              tabIndex={-1}
+              className="w-7 h-7 flex items-center justify-center rounded bg-stone-800 hover:bg-stone-700 text-stone-200"
+            >
+              <RotateCw className="w-3.5 h-3.5 text-sky-400" />
+            </button>
+            <button
+              type="button"
+              onClick={onResetCameraOrbit}
+              aria-label="Reset Camera Angle"
+              tabIndex={-1}
+              className="px-2 h-7 flex items-center gap-1 rounded bg-stone-800 hover:bg-stone-700 text-[10px] font-bold uppercase text-stone-200"
+            >
+              <Compass className="w-3 h-3 text-amber-400" />
+              <span className="hidden sm:inline">Center</span>
+            </button>
             <button
               type="button"
               onClick={onCycleCamera}
-              aria-label={`Camera Mode: ${cameraPreset}`}
+              aria-label={`Switch Camera View (${cameraPreset})`}
               tabIndex={-1}
-              className="flex items-center gap-1 px-2.5 h-9 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-200 text-[11px] font-bold uppercase"
+              className="sm:hidden px-2 h-7 flex items-center gap-1 rounded bg-stone-800 hover:bg-stone-700 text-[10px] font-bold uppercase text-sky-300"
             >
-              <Camera className="w-4 h-4 text-sky-400" />
-              <span className="hidden md:inline">{cameraPreset}</span>
+              <Camera className="w-3 h-3" />
+              {cameraPreset}
             </button>
-
             <button
               type="button"
               onClick={onToggleMute}
-              aria-label={soundEnabled ? 'Mute Audio' : 'Unmute Audio'}
+              aria-label={soundEnabled ? 'Mute Audio Mobile' : 'Unmute Audio Mobile'}
               tabIndex={-1}
-              className="w-9 h-9 flex items-center justify-center rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-200"
+              className="sm:hidden w-7 h-7 flex items-center justify-center rounded bg-stone-800 hover:bg-stone-700 text-stone-200"
             >
-              {soundEnabled ? <Volume2 className="w-4 h-4 text-amber-400" /> : <VolumeX className="w-4 h-4 text-stone-400" />}
+              {soundEnabled ? <Volume2 className="w-3.5 h-3.5 text-amber-400" /> : <VolumeX className="w-3.5 h-3.5 text-stone-400" />}
             </button>
-
             {match.opponentType === 'online' && (
               <button
                 type="button"
                 onClick={() => setChatOpen((v) => !v)}
-                aria-label="Toggle Match Chat"
+                aria-label="Toggle Match Chat Mobile"
                 tabIndex={-1}
-                className="w-9 h-9 flex items-center justify-center rounded-lg bg-stone-800 hover:bg-stone-700 text-emerald-400"
+                className="sm:hidden w-7 h-7 flex items-center justify-center rounded bg-stone-800 hover:bg-stone-700 text-emerald-400"
               >
-                <MessageSquare className="w-4 h-4" />
+                <MessageSquare className="w-3.5 h-3.5" />
               </button>
             )}
-          </motion.div>
+          </div>
         </div>
-
-        {/* Turn / Foul / Ball-in-Hand Status Strip */}
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={`${match.statusMessage}-${match.foulMessage ?? ''}-${match.ballInHand}`}
-            initial={{ opacity: 0, y: -6, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 4 }}
-            transition={{ duration: 0.2 }}
-            className={`px-4 py-1 rounded-lg text-xs font-bold tracking-wide shadow ${
-              match.foulMessage
-                ? 'bg-red-900/95 border border-red-400/60 text-red-100'
-                : match.ballInHand && isMyTurn
-                  ? 'bg-amber-500 text-stone-950'
-                  : 'bg-[#10141a]/88 border border-stone-700/70 text-stone-200'
-            }`}
-          >
-            {match.ballInHand && isMyTurn
-              ? `${match.statusMessage} — Drag Cue Ball on Table to Place`
-              : match.statusMessage}
-            {prediction?.hitType === 'ball' && !prediction.isLegalTarget && canAct && (
-              <span className="ml-2 text-red-300 uppercase">· Illegal Target</span>
-            )}
-          </motion.div>
-        </AnimatePresence>
 
         {/* Crowd Applause Live Celebration Toast */}
         <AnimatePresence>
@@ -321,7 +424,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.9, y: -10 }}
               transition={{ type: 'spring', stiffness: 420, damping: 22 }}
-              className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-[#d4af37] text-stone-950 font-black text-xs uppercase tracking-wider shadow-xl"
+              className="flex items-center gap-1.5 px-4 py-1 rounded-xl bg-[#d4af37] text-stone-950 font-black text-xs uppercase tracking-wider shadow-xl"
             >
               <Sparkles className="w-3.5 h-3.5" />
               {crowdBanner}
@@ -330,14 +433,14 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         </AnimatePresence>
       </motion.div>
 
-      {/* MIDDLE ROW: Left Power Meter + Right Spin & Fine Aim */}
+      {/* MIDDLE ROW: Left Power Meter + Right Spin & Fine Aim (Responsive for Portrait & Landscape) */}
       <div className="flex items-center justify-between my-auto">
         {/* LEFT: Pull-Back Cue Power Slider */}
         <motion.div
           initial={{ opacity: 0, x: -20 }}
           animate={{ opacity: canAct ? 1 : 0.4, x: 0 }}
           transition={{ duration: 0.25 }}
-          className={`pointer-events-auto flex flex-col items-center gap-2 ${
+          className={`pointer-events-auto flex flex-col items-center gap-1.5 sm:gap-2 ${
             canAct ? '' : 'pointer-events-none'
           }`}
         >
@@ -365,7 +468,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 onShoot(shotPwr);
               }
             }}
-            className="relative w-12 sm:w-14 h-52 sm:h-64 rounded-2xl bg-[#11151b]/92 border-2 border-stone-600 flex flex-col items-center justify-between py-2 cursor-ns-resize touch-none shadow-xl"
+            className="relative w-11 sm:w-14 h-40 sm:h-60 [@media(max-height:520px)]:h-28 rounded-2xl bg-[#11151b]/92 border-2 border-stone-600 flex flex-col items-center justify-between py-1.5 sm:py-2 cursor-ns-resize touch-none shadow-xl"
             aria-label="Drag down and release to shoot"
             role="slider"
             aria-valuemin={0}
@@ -377,7 +480,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             </span>
 
             {/* Visual Cue-Power Fill Bar */}
-            <div className="relative w-6 flex-1 my-1.5 rounded-lg bg-[#1d232d] overflow-hidden border border-stone-700">
+            <div className="relative w-5 sm:w-6 flex-1 my-1 rounded-lg bg-[#1d232d] overflow-hidden border border-stone-700">
               <div
                 className="absolute top-0 left-0 right-0 rounded-t-lg transition-none"
                 style={{
@@ -396,7 +499,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               />
             </div>
 
-            <span className="text-[10px] font-black text-amber-400 tracking-wider">MAX</span>
+            <span className="text-[9px] sm:text-[10px] font-black text-amber-400 tracking-wider">MAX</span>
           </div>
 
           {/* Quick Shoot Button */}
@@ -407,7 +510,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               whileHover={canAct ? { scale: 1.05 } : undefined}
               whileTap={canAct ? { scale: 0.94 } : undefined}
               onClick={() => onShoot(finePower)}
-              className="px-3 py-2 rounded-xl bg-[#d4af37] hover:bg-[#e5c150] text-[#111419] text-xs font-black uppercase tracking-wider shadow-lg"
+              className="px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl bg-[#d4af37] hover:bg-[#e5c150] text-[#111419] text-[11px] sm:text-xs font-black uppercase tracking-wider shadow-lg"
             >
               Shoot
             </motion.button>
@@ -419,7 +522,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               value={finePower}
               onChange={(e) => setFinePower(Number(e.target.value))}
               aria-label="Quick shot power"
-              className="w-14 accent-amber-400"
+              className="w-12 sm:w-14 accent-amber-400 [@media(max-height:520px)]:hidden"
             />
           </div>
         </motion.div>
@@ -429,12 +532,12 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           initial={{ opacity: 0, x: 20 }}
           animate={{ opacity: canAct ? 1 : 0.4, x: 0 }}
           transition={{ duration: 0.25 }}
-          className={`pointer-events-auto flex flex-col items-center gap-2.5 ${
+          className={`pointer-events-auto flex flex-col items-center gap-1.5 sm:gap-2.5 ${
             canAct ? '' : 'pointer-events-none'
           }`}
         >
           {/* Cue Ball Spin Pad */}
-          <div className="flex flex-col items-center gap-1 bg-[#11151b]/92 border border-stone-700 rounded-2xl p-2 shadow-xl">
+          <div className="flex flex-col items-center gap-1 bg-[#11151b]/92 border border-stone-700 rounded-2xl p-1.5 sm:p-2 shadow-xl">
             <div
               ref={spinPadRef}
               onPointerDown={(e) => {
@@ -450,7 +553,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 isSpinningRef.current = false;
                 (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId);
               }}
-              className="relative w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-stone-100 border-2 border-stone-400 shadow-inner cursor-crosshair touch-none"
+              className="relative w-12 h-12 sm:w-16 sm:h-16 [@media(max-height:520px)]:w-11 [@media(max-height:520px)]:h-11 rounded-full bg-stone-100 border-2 border-stone-400 shadow-inner cursor-crosshair touch-none"
               aria-label="Cue ball spin contact point"
             >
               <div className="absolute inset-x-2 top-1/2 h-px bg-stone-300" />
@@ -464,25 +567,29 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               />
             </div>
 
+            <div className="text-[9px] font-black uppercase tracking-wider text-amber-300">
+              {spinLabel}
+            </div>
+
             <button
               type="button"
               onClick={() => onSpinChange({ x: 0, y: 0 })}
-              className="text-[10px] font-bold uppercase text-stone-300 hover:text-amber-300"
+              className="text-[9px] sm:text-[10px] font-bold uppercase text-stone-300 hover:text-amber-300"
             >
-              Spin Reset
+              Reset
             </button>
           </div>
 
           {/* Fine Aim Micro-Adjusters */}
-          <div className="flex flex-col items-center gap-1.5 bg-[#11151b]/92 border border-stone-700 rounded-2xl p-2 shadow-xl">
-            <Crosshair className="w-4 h-4 text-sky-400" />
+          <div className="flex flex-col items-center gap-1 bg-[#11151b]/92 border border-stone-700 rounded-2xl p-1.5 sm:p-2 shadow-xl">
+            <Crosshair className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-sky-400" />
             <div className="flex gap-1">
               <motion.button
                 type="button"
                 whileTap={{ scale: 0.9 }}
                 onClick={() => onFineAimDelta(-0.015)}
                 aria-label="Fine aim left"
-                className="w-8 h-9 flex items-center justify-center rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-100"
+                className="w-7 h-8 sm:w-8 sm:h-9 flex items-center justify-center rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-100"
               >
                 <ChevronLeft className="w-4 h-4" />
               </motion.button>
@@ -491,7 +598,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 whileTap={{ scale: 0.9 }}
                 onClick={() => onFineAimDelta(0.015)}
                 aria-label="Fine aim right"
-                className="w-8 h-9 flex items-center justify-center rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-100"
+                className="w-7 h-8 sm:w-8 sm:h-9 flex items-center justify-center rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-100"
               >
                 <ChevronRight className="w-4 h-4" />
               </motion.button>
@@ -501,8 +608,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
       </div>
 
       {/* BOTTOM CONTROL HINT */}
-      <div className="text-center text-[11px] font-medium text-stone-300/75">
-        Drag Felt to Aim · Pull Left Meter to Shoot · Space Shoot · Esc Pause
+      <div className="mx-auto w-fit px-3 py-0.5 rounded-md bg-[#10141a]/82 text-center text-[10px] sm:text-[11px] font-medium text-stone-200/90 [@media(max-height:520px)]:hidden">
+        Drag to Aim & Tilt · Rotate Icons / Right-Drag 360° · Pull Left Meter to Shoot · Space Shoot
       </div>
 
       {/* ONLINE IN-MATCH CHAT DRAWER */}

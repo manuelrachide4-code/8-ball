@@ -176,7 +176,7 @@ export function createBallTexture(
     ];
     for (const [sx, sy] of spots) {
       ctx.beginPath();
-      ctx.arc(sx, sy, 11, 0, Math.PI * 2);
+      ctx.arc(sx, sy, 14, 0, Math.PI * 2);
       ctx.fill();
     }
   } else if (ball.kind === 'snooker_red' || ball.kind === 'snooker_color') {

@@ -335,6 +335,10 @@ export function resolveTurn(
         .map((b) => b.id);
     }
 
+    // Keep live score equal to total balls pocketed by each player
+    activePlayer.score = activePlayer.pottedBalls.length;
+    otherPlayer.score = otherPlayer.pottedBalls.length;
+
     let pottedOwn = false;
     if (!foul) {
       if (prevState.tableOpen) {
@@ -386,15 +390,18 @@ export function resolveTurn(
     for (const id of input.pocketedBallIds) {
       if (!activePlayer.pottedBalls.includes(id)) activePlayer.pottedBalls.push(id);
     }
+    activePlayer.score = activePlayer.pottedBalls.length;
+    otherPlayer.score = otherPlayer.pottedBalls.length;
 
     if (potted9) {
       if (foul) {
         // In 9-ball, potting 9 on a foul respots the 9-ball!
         respotBallIds.push(9);
+        activePlayer.pottedBalls = activePlayer.pottedBalls.filter((id) => id !== 9);
+        activePlayer.score = activePlayer.pottedBalls.length;
       } else {
         next.winnerIndex = activeIdx;
         next.winReason = `${activePlayer.name} sank the 9-ball!`;
-        activePlayer.score += 1;
         return { nextState: next, respotBallIds, foul: false, foulReason: null, keepTurn: true, matchEnded: true };
       }
     }
